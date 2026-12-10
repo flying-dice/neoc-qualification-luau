@@ -22,7 +22,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     env:
-      NEOC_RELEASE: v0.4.0-alpha.1
+      NEOC_RELEASE: v0.4.0-alpha.2
       NEOC_ASSET: ${{ matrix.asset }}
     steps:
       - name: Download and run the public binary as a package consumer
