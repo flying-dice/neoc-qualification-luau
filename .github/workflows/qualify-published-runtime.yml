@@ -67,6 +67,24 @@ jobs:
           }
           Write-Host "$version returned $result"
 
+          if ($IsLinux) {
+            $mount = "type=bind,source=$($work.FullName),target=/qualification,readonly"
+            $stock = & docker run --rm --read-only --network none --tmpfs /tmp --mount $mount --workdir /qualification/consumer ubuntu:22.04 "/qualification/$env:NEOC_ASSET" run --no-prompt main.luau
+            if ($LASTEXITCODE -ne 0 -or $stock -cne "hello, customer") {
+              throw "The binary or package failed on stock Ubuntu: $stock"
+            }
+            Write-Host "Stock Ubuntu 22.04 ran the installed package offline"
+          } elseif ($IsMacOS) {
+            $imports = @(& otool -L $binary | Select-Object -Skip 1)
+            if ($LASTEXITCODE -ne 0 -or $imports.Count -eq 0) { throw "Cannot inspect macOS imports" }
+            foreach ($entry in $imports) {
+              if ($entry -notmatch '^\s+/(System/Library/|usr/lib/)') {
+                throw "Non-system import in the standalone macOS binary: $entry"
+              }
+            }
+            Write-Host "macOS imports resolve to system libraries and frameworks"
+          }
+
           $native = New-Item -Type Directory -Path (Join-Path $work.FullName "native-consumer")
           Set-Location $native.FullName
           $install = & $binary install flying-dice/neoc-qualification-native@v0.1.0 2>&1
