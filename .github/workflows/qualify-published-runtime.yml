@@ -1,0 +1,67 @@
+name: Qualify published neoc binaries
+on:
+  push:
+    branches: [qualification/windows-runtime]
+permissions:
+  contents: read
+jobs:
+  consume:
+    name: Published package on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            asset: neoc-x86_64-pc-windows-gnu.exe
+          - os: ubuntu-22.04
+            asset: neoc-x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            asset: neoc-aarch64-unknown-linux-gnu
+          - os: macos-15
+            asset: neoc-aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      NEOC_RELEASE: v0.4.0-alpha.1
+      NEOC_ASSET: ${{ matrix.asset }}
+    steps:
+      - name: Download and run the public binary as a package consumer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $base = "https://github.com/flying-dice/neoc/releases/download/$env:NEOC_RELEASE"
+          $work = New-Item -Type Directory -Path (Join-Path $env:RUNNER_TEMP "neoc-release-consumer")
+          $binary = Join-Path $work.FullName $env:NEOC_ASSET
+          Invoke-WebRequest "$base/$env:NEOC_ASSET" -OutFile $binary
+          $sums = (Invoke-WebRequest "$base/SHA256SUMS").Content
+          if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
+          $pattern = '(?m)^([a-fA-F0-9]{64})\s+\*?' + [regex]::Escape($env:NEOC_ASSET) + '\r?$'
+          $rows = [regex]::Matches($sums, $pattern)
+          $actual = (Get-FileHash -Algorithm SHA256 $binary).Hash
+          if ($rows.Count -ne 1 -or $rows[0].Groups[1].Value -ne $actual) {
+            throw "The downloaded binary does not match its published checksum"
+          }
+          Write-Host "$env:NEOC_ASSET SHA-256 $actual"
+          if ($IsWindows) {
+            $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          } else {
+            chmod +x $binary
+          }
+          $profileDir = (New-Item -Type Directory -Path (Join-Path $work.FullName "profile")).FullName
+          $env:HOME = $profileDir
+          $env:USERPROFILE = $profileDir
+          $version = & $binary --version
+          if ($LASTEXITCODE -ne 0 -or $version -notcontains ("neoc " + $env:NEOC_RELEASE.Substring(1))) {
+            throw "Unexpected version output: $version"
+          }
+          $project = New-Item -Type Directory -Path (Join-Path $work.FullName "consumer")
+          Set-Location $project.FullName
+          & $binary install flying-dice/neoc-qualification-luau@v0.1.0
+          if ($LASTEXITCODE -ne 0) { throw "Package installation failed" }
+          Set-Content -Encoding utf8NoBOM greeting.luau 'return require("@greeting").greet("customer")'
+          Set-Content -Encoding utf8NoBOM main.luau 'print(require("./greeting"))'
+          $result = & $binary run --no-prompt main.luau
+          if ($LASTEXITCODE -ne 0 -or $result -cne "hello, customer") {
+            throw "Unexpected package result: $result"
+          }
+          Write-Host "$version returned $result"
