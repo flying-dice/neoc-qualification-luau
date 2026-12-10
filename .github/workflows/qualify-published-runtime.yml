@@ -29,6 +29,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $false
           $base = "https://github.com/flying-dice/neoc/releases/download/$env:NEOC_RELEASE"
           $work = New-Item -Type Directory -Path (Join-Path $env:RUNNER_TEMP "neoc-release-consumer")
           $binary = Join-Path $work.FullName $env:NEOC_ASSET
@@ -65,3 +66,29 @@ jobs:
             throw "Unexpected package result: $result"
           }
           Write-Host "$version returned $result"
+
+          $native = New-Item -Type Directory -Path (Join-Path $work.FullName "native-consumer")
+          Set-Location $native.FullName
+          $install = & $binary install flying-dice/neoc-qualification-native@v0.1.0 2>&1
+          $status = $LASTEXITCODE
+          if ($IsWindows) {
+            if ($status -ne 1 -or ($install -join "`n") -notmatch 'native modules are not supported on Windows') {
+              throw "Unexpected Windows native result ($status): $install"
+            }
+            if ((Test-Path "Packages") -or (Test-Path "loom.config.luau") -or (Test-Path ".luaurc")) {
+              throw "Refused native installation changed the new Windows project"
+            }
+            Write-Host "Windows reported the native module restriction and preserved the project"
+          } else {
+            if ($status -ne 0) { throw "Native installation failed ($status): $install" }
+            Set-Content -Encoding utf8NoBOM main.luau 'print(require("@greeting").greet("customer"))'
+            $denied = & $binary run --no-prompt main.luau 2>&1
+            if ($LASTEXITCODE -ne 1 -or ($denied -join "`n") -notmatch 'permission denied') {
+              throw "Expected a grant refusal: $denied"
+            }
+            $allowed = & $binary run --no-prompt --allow greeting main.luau
+            if ($LASTEXITCODE -ne 0 -or $allowed -cne "hello, customer") {
+              throw "Unexpected result after granting the native library access: $allowed"
+            }
+            Write-Host "Native greeting passed both the refusal and granted run"
+          }
