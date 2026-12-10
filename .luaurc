@@ -1,0 +1,7 @@
+{
+	"languageMode": "strict",
+	"aliases": {
+		"neoc": "./Packages/neoc-types@c44d4f648a95309d739dac515e1425100d6efe7e/tooling/neoc-types/types/neoc",
+		"lute": "./Packages/neoc-types@c44d4f648a95309d739dac515e1425100d6efe7e/tooling/neoc-types/types/lute"
+	}
+}

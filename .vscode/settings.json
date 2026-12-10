@@ -1,0 +1,8 @@
+{
+	"luau-lsp.platform.type": "standard",
+	"luau-lsp.sourcemap.enabled": false,
+	"luau-lsp.fflags.enableNewSolver": true,
+	"luau-lsp.types.definitionFiles": {
+		"neoc": "Packages/neoc-types@c44d4f648a95309d739dac515e1425100d6efe7e/tooling/neoc-types/types/globals.d.luau"
+	}
+}
