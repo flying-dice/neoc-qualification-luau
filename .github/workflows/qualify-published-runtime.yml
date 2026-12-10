@@ -27,6 +27,8 @@ jobs:
     steps:
       - name: Download and run the public binary as a package consumer
         shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = "Stop"
           $PSNativeCommandUseErrorActionPreference = $false
@@ -110,3 +112,5 @@ jobs:
             }
             Write-Host "Native greeting passed both the refusal and granted run"
           }
+          # The last native exit on Windows is the refusal asserted above.
+          exit 0
